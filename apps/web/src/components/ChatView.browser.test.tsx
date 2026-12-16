@@ -681,7 +681,7 @@ it("/side sends the draft's attachments and context, and keeps them when it does
   );
 });
 
-it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
+it("/side in a thread pop-out opens the side chat as a tab of the pop-out", async () => {
   const thread = threadWithHistory("side-popout", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
@@ -710,14 +710,17 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   });
   send.click();
 
-  // The text once went to the thread as an ordinary message.
   await vi.waitFor(() =>
-    expect(`${document.body.textContent}${popout.body.textContent}`).toContain(
-      "Side chat not started",
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "message.dispatch", text: "what is this?" }),
     ),
   );
-  expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
-  expect(readComposerDraftPrompt(threadRef)).toBe(prompt);
+  expect(dispatchedCommands().map((sent) => sent.type)).toContain("thread.fork");
+  await vi.waitFor(() =>
+    expect(
+      [...popout.querySelectorAll("button")].some((button) => button.textContent === "Side chat"),
+    ).toBe(true),
+  );
 });
 
 it("returns focus to the pop-out composer when one of its menus closes", async () => {
