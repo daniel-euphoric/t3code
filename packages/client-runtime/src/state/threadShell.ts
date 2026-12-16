@@ -375,7 +375,7 @@ function sameQuietThreadShell(
     previous.environmentId === next.environmentId &&
     previous.connectionPhase === next.connectionPhase &&
     previous.pendingSubagentRequest === next.pendingSubagentRequest &&
-    previous.remoteWorking === next.remoteWorking &&
+    previous.childWorking === next.childWorking &&
     sameQuietThread(previous.source, next.source, threadRuntimeIsActive(next.runtime))
   );
 }
@@ -535,7 +535,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     thread: OrchestrationV2ThreadShell,
     subagentRequests: ReadonlyMap<ThreadId, PendingSubagentRequest>,
     connectionPhase: EnvironmentConnectionPhase | undefined,
-    remoteWork?: ReadonlySet<string>,
+    childWork?: ReadonlySet<string>,
   ) => {
     let byEnvironment = scopedThreads.get(thread);
     if (byEnvironment === undefined) {
@@ -544,9 +544,9 @@ export function createEnvironmentThreadShellAtoms(input: {
     }
     const request = subagentRequests.get(thread.id) ?? null;
     const remote =
-      remoteWork !== undefined &&
-      remoteWork.size > 0 &&
-      remoteWork.has(threadKey({ environmentId, threadId: thread.id }));
+      childWork !== undefined &&
+      childWork.size > 0 &&
+      childWork.has(threadKey({ environmentId, threadId: thread.id }));
     const key = `${environmentId}:${request ?? ""}:${remote}`;
     let value = byEnvironment.get(key);
     if (value === undefined) {
@@ -556,7 +556,7 @@ export function createEnvironmentThreadShellAtoms(input: {
         threadRuntimeIsActive(shell.runtime) ||
         shell.runtime?.status === "idle" ||
         shell.runtime?.status === "failed";
-      value = { ...shell, remoteWorking: remote && !ownState };
+      value = { ...shell, childWorking: remote && !ownState };
       byEnvironment.set(key, value);
     }
     // A reconnect flips the phase of every environment at once. Idle rows keep their
@@ -594,41 +594,44 @@ export function createEnvironmentThreadShellAtoms(input: {
     }).pipe(Atom.withLabel(`environment-threads:${environmentId}`)),
   );
 
-  // Parents with a task at work on another connected environment.
+  // Parents whose work runs where their own row cannot show it: a task on another connected
+  // environment, or a side chat, which has no row.
   const EMPTY_REMOTE_WORK: ReadonlySet<string> = new Set();
-  let previousRemoteWork: ReadonlySet<string> = EMPTY_REMOTE_WORK;
-  const remoteWorkAtom = Atom.make((get) => {
+  let previousChildWork: ReadonlySet<string> = EMPTY_REMOTE_WORK;
+  const childWorkAtom = Atom.make((get) => {
     let next: Set<string> | undefined;
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
       if (get(input.connectionPhaseAtom(environmentId)) !== "connected") continue;
       for (const thread of get(environmentThreadsAtom(environmentId))) {
+        if (thread.archivedAt !== null || !delegatedChildIsWorking(thread)) continue;
         const parent = thread.delegatedFrom;
-        if (
-          parent &&
-          parent.environmentId !== environmentId &&
-          thread.archivedAt === null &&
-          delegatedChildIsWorking(thread)
-        ) {
+        if (parent && parent.environmentId !== environmentId) {
           next ??= new Set();
           next.add(threadKey(parent));
+        }
+        const sideChatParent =
+          thread.lineage.sideChat === true ? thread.lineage.parentThreadId : null;
+        if (sideChatParent !== null) {
+          next ??= new Set();
+          next.add(threadKey({ environmentId, threadId: sideChatParent }));
         }
       }
     }
     if (next === undefined) {
-      previousRemoteWork = EMPTY_REMOTE_WORK;
-      return previousRemoteWork;
+      previousChildWork = EMPTY_REMOTE_WORK;
+      return previousChildWork;
     }
-    if (next.size === previousRemoteWork.size) {
+    if (next.size === previousChildWork.size) {
       let same = true;
       for (const key of next) {
-        if (!previousRemoteWork.has(key)) {
+        if (!previousChildWork.has(key)) {
           same = false;
           break;
         }
       }
-      if (same) return previousRemoteWork;
+      if (same) return previousChildWork;
     }
-    previousRemoteWork = next;
+    previousChildWork = next;
     return next;
   }).pipe(Atom.withLabel("environment-remote-work"));
 
@@ -924,7 +927,7 @@ export function createEnvironmentThreadShellAtoms(input: {
             source,
             get(pendingSubagentRequestsAtom(ref.environmentId)),
             get(input.connectionPhaseAtom(ref.environmentId)),
-            get(remoteWorkAtom),
+            get(childWorkAtom),
           );
     }).pipe(Atom.withLabel(`environment-thread-shell:${key}`));
   });
@@ -1086,12 +1089,23 @@ export function createEnvironmentThreadShellAtoms(input: {
     }).pipe(Atom.withLabel(`environment-side-chats:${key}`));
   });
 
+  // A number, so a side chat's streaming does not re-render its parent's row.
+  const runningSideChatCountAtomFamily = Atom.family((key: string) => {
+    const ref = parseThreadKey(key);
+    return Atom.make(
+      (get) =>
+        get(environmentSideChatsByParentAtom(ref.environmentId))
+          .get(ref.threadId)
+          ?.filter((thread) => threadRuntimeIsActive(shellRuntime(thread))).length ?? 0,
+    ).pipe(Atom.withLabel(`environment-running-side-chats:${key}`));
+  });
+
   const threadShellsForProjectRefsAtomFamily = Atom.family((key: string) => {
     const projectRefs = parseProjectRefCollectionKey(key);
     let previous: ReadonlyArray<EnvironmentThreadShell> = [];
     return Atom.make((get) => {
       const next: EnvironmentThreadShell[] = [];
-      const remote = get(remoteWorkAtom);
+      const remote = get(childWorkAtom);
       const seen = new Set<string>();
       for (const projectRef of projectRefs) {
         const refs =
@@ -1139,7 +1153,7 @@ export function createEnvironmentThreadShellAtoms(input: {
 
   const threadShellsAtom = Atom.make((get): ReadonlyArray<EnvironmentThreadShell> => {
     const next: EnvironmentThreadShell[] = [];
-    const remote = get(remoteWorkAtom);
+    const remote = get(childWorkAtom);
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
       const subagentRequests = get(pendingSubagentRequestsAtom(environmentId));
       const connectionPhase = get(input.connectionPhaseAtom(environmentId));
@@ -1299,7 +1313,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     const underParent = get(delegatedUnderParentAtom);
     const hidden = get(hiddenThreadKeysAtom);
     const liveDestinationCopies = get(movedCopyKeysAtom);
-    const remote = get(remoteWorkAtom);
+    const remote = get(childWorkAtom);
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
       const subagentRequests = get(pendingSubagentRequestsAtom(environmentId));
       const connectionPhase = get(input.connectionPhaseAtom(environmentId));
@@ -1415,5 +1429,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     descendantSubagentsAtom: (ref: ScopedThreadRef) =>
       descendantSubagentsAtomFamily(threadKey(ref)),
     sideChatsAtom: (ref: ScopedThreadRef) => sideChatsAtomFamily(threadKey(ref)),
+    runningSideChatCountAtom: (ref: ScopedThreadRef) =>
+      runningSideChatCountAtomFamily(threadKey(ref)),
   };
 }

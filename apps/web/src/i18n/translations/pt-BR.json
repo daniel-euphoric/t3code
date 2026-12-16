@@ -21582,6 +21582,13 @@
       }
     ]
   ],
+  "93301273e5d48e0d": [
+    [
+      "count",
+      "plural",
+      { "one": [0, " chat paralelo em execução"], "other": [0, " chats paralelos em execução"] }
+    ]
+  ],
   "2e39e8c8279662d7": "Despertar thread agora",
   "a8f30f631e2b010e": "Aguardando sincronização com o ambiente",
   "374dac09151d4578": "Pendente",

@@ -55,6 +55,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  MessagesSquareIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -86,7 +87,7 @@ import { useThreadSelectionStore } from "../../threadSelectionStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useEnvironmentQuery } from "../../state/query";
-import { threadEnvironment } from "../../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -1047,6 +1048,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   } = props;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
   const threadKey = scopedThreadKey(threadRef);
+  const runningSideChats = useAtomValue(
+    environmentThreadShells.runningSideChatCountAtom(threadRef),
+  );
   const canOperateThread = useEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
   const canTriageThread = !useEnvironmentScopeDenied(
     thread.environmentId,
@@ -1641,6 +1645,30 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
+  const sideChatsLabel = gt`${plural(
+    { count: runningSideChats },
+    {
+      one: part`${n} side chat running`,
+      other: part`${n} side chats running`,
+    },
+  )}`;
+  const sideChatsBadge =
+    runningSideChats > 0 ? (
+      <SharedTooltipTrigger
+        render={
+          <span
+            role="img"
+            aria-label={sideChatsLabel}
+            className="inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs"
+          />
+        }
+        side="top"
+        label={sideChatsLabel}
+      >
+        <MessagesSquareIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+        {runningSideChats}
+      </SharedTooltipTrigger>
+    ) : null;
   // The status takes the time's place, wherever the layout puts the time.
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
@@ -1698,7 +1726,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
       case "subagents":
-        return subagentsBadge;
+        return subagentsBadge || sideChatsBadge ? (
+          <>
+            {subagentsBadge}
+            {sideChatsBadge}
+          </>
+        ) : null;
       case "pullRequest":
         return prBadge;
       case "issues":

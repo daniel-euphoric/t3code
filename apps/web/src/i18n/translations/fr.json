@@ -21674,6 +21674,13 @@
       }
     ]
   ],
+  "93301273e5d48e0d": [
+    [
+      "count",
+      "plural",
+      { "one": [0, " discussion annexe en cours"], "other": [0, " discussions annexes en cours"] }
+    ]
+  ],
   "2e39e8c8279662d7": "Réveiller le fil maintenant",
   "a8f30f631e2b010e": "En attente de synchronisation avec son environnement",
   "374dac09151d4578": "En attente",

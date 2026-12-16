@@ -520,6 +520,19 @@ describe("v2 thread shell lists", () => {
     expect(registry.get(parent)?.pendingSubagentRequest).toBeNull();
     expect(registry.get(sideChats).map((thread) => thread.pendingSubagentRequest)).toEqual([null]);
     expect(registry.get(inputs)).toEqual([]);
+
+    const running = threads.runningSideChatCountAtom(parentRef);
+    const disposeRunning = registry.mount(running);
+    expect(registry.get(running)).toBe(1);
+    expect(registry.get(parent)?.childWorking).toBe(true);
+    expect(isThreadWorking(registry.get(parent)!)).toBe(true);
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [root, { ...sideChat, status: "completed" as const, activityRunStatus: null }],
+    });
+    expect(registry.get(running)).toBe(0);
+    expect(registry.get(parent)?.childWorking).toBe(false);
+    disposeRunning();
     disposeSideChats();
     disposeNavigation();
     disposeInputs();
