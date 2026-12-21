@@ -77,7 +77,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useOwnerWindow } from "../../lib/ownerWindow";
+import { isElementOfAnyWindow, useOwnerWindow } from "../../lib/ownerWindow";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import { isInsideRestingComposerControlScope } from "./composerEventScope";
 import { isEditableFocused } from "../../lib/editableFocus";
@@ -915,7 +915,7 @@ export function useComposerStash(input: {
     if (!embedded && view.document.querySelector(OPEN_SHEET_SELECTOR) !== null) return;
     if (embedded && !isSideChatCommandTarget(event.target)) return;
     if (
-      event.target instanceof Element &&
+      isElementOfAnyWindow(event.target) &&
       isEditableFocused(event.target) &&
       event.target.closest('[data-testid="composer-editor"]') === null &&
       !isInsideRestingComposerControlScope(event.target)

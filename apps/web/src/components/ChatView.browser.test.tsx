@@ -5,6 +5,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  MessageId,
   ORCHESTRATION_V2_WS_METHODS,
   ThreadId,
   WS_METHODS,
@@ -24,6 +25,10 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { DraftId, readComposerDraftPrompt, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import {
+  assistantCitationNavigation,
+  openAssistantCitation,
+} from "~/lib/assistantCitationNavigation";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
@@ -720,6 +725,61 @@ it("/side in a thread pop-out opens the side chat as a tab of the pop-out", asyn
     expect(
       [...popout.querySelectorAll("button")].some((button) => button.textContent === "Side chat"),
     ).toBe(true),
+  );
+});
+
+it("reveals a quoted side chat in its parent pop-out without navigating the main window", async () => {
+  const thread = threadWithHistory("quote-parent", 1);
+  const side = { ...threadWithHistory("quote-side", 1), sideChatOf: thread.id };
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread, side]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  expect(await openThreadPopout(threadRef, () => import("./threadPopoutChat"))).toBe(true);
+  const popout = threadPopoutWindow(threadRef)!.document;
+  const text = `Answer 0 for ${side.id}.`;
+  const quote = {
+    version: 1 as const,
+    environmentId: ENVIRONMENT_ID,
+    threadId: side.id,
+    messageId: MessageId.make(`${side.id}-assistant-0`),
+    text,
+    start: 0,
+    end: text.length,
+    prefix: "",
+    suffix: "",
+  };
+  const originalHref = router.state.location.href;
+  openAssistantCitation(router.navigate, quote, thread.id);
+  const highlighted = () =>
+    popout.querySelector("[data-side-chat-pane] [data-citation-highlighted]");
+  await vi.waitFor(() => expect(highlighted()?.textContent).toContain(text));
+  expect(router.state.location.href).toBe(originalHref);
+
+  useRightPanelStore.getState().close(threadRef);
+  await vi.waitFor(() => expect(highlighted()).toBeNull());
+  await router.navigate(assistantCitationNavigation(quote, thread.id));
+  await vi.waitFor(() => expect(highlighted()?.textContent).toContain(text));
+
+  const sideRef = scopeThreadRef(ENVIRONMENT_ID, side.id);
+  expect(await openThreadPopout(sideRef, () => import("./threadPopoutChat"))).toBe(true);
+  openAssistantCitation(router.navigate, quote, thread.id);
+  await vi.waitFor(() =>
+    expect(
+      threadPopoutWindow(sideRef)?.document.querySelector("[data-citation-highlighted]")
+        ?.textContent,
+    ).toContain(text),
   );
 });
 

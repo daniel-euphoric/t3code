@@ -284,8 +284,9 @@ it("runs a side chat's composer chords only from its composer, and never thread.
   expect(stops).toEqual([]);
 });
 
-it("stops its own thread from a thread pop-out window", async () => {
+it("routes shortcuts to the parent or its side chat in a thread pop-out", async () => {
   const popoutStops: string[] = [];
+  const toggles: string[] = [];
   const mainStops: string[] = [];
   function PopOut() {
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
@@ -301,6 +302,7 @@ it("stops its own thread from a thread pop-out window", async () => {
             <OwnerWindowContext value={view}>
               <form ref={composerFormRef}>
                 <Chat composerKeys={[]} stops={popoutStops} />
+                <SideChat toggles={toggles} stops={popoutStops} />
                 <textarea aria-label="Pop-out composer" />
                 <input aria-label="Pop-out find" />
               </form>
@@ -340,6 +342,17 @@ it("stops its own thread from a thread pop-out window", async () => {
   composer.focus();
   await userEvent.keyboard("{Escape}");
   expect(popoutStops).toEqual(["main", "main"]);
+
+  const side = popout.querySelector<HTMLElement>("[aria-label='Side chat composer']")!;
+  side.focus();
+  await userEvent.keyboard("{Control>}{Shift>}M{/Shift}{/Control}");
+  expect(toggles).toEqual(["model"]);
+  const popup = popout.createElement("button");
+  popup.dataset.chatComposerFloatingLayer = "true";
+  popout.body.appendChild(popup);
+  popup.focus();
+  await userEvent.keyboard("{Control>}{Shift>}M{/Shift}{/Control}");
+  expect(toggles).toEqual(["model", "model"]);
   expect(mainStops).toEqual([]);
 });
 
@@ -586,8 +599,8 @@ it("steps find matches with Mod+G and Mod+Shift+G from the find input", async ()
   );
   await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
 
-  await userEvent.keyboard("{Control>}g{/Control}");
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard("{ControlOrMeta>}g{/ControlOrMeta}");
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}G{/Shift}{/ControlOrMeta}");
 
   expect(steps).toEqual([1, -1]);
 });
@@ -595,7 +608,9 @@ it("steps find matches with Mod+G and Mod+Shift+G from the find input", async ()
 function ChatWithFindBar(props: { branchOpens: string[]; steps: number[] }) {
   useChatShortcuts({
     enabled: true,
-    keybindings: [ctrl("g", "composer.branch", true)],
+    keybindings: compileResolvedKeybindingsConfig([
+      { key: "mod+shift+g", command: "composer.branch" },
+    ]),
     scriptKeybindings: [],
     getShortcutContext: () => shortcutContext,
     threadFindActive: true,
@@ -640,17 +655,17 @@ it("lets the find input take Mod+Shift+G before the branch picker binding", asyn
     options,
   );
   await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}G{/Shift}{/ControlOrMeta}");
   expect(steps).toEqual([-1]);
   expect(branchOpens).toEqual([]);
 
   await userEvent.click(screen.getByRole("button", { name: "Previous match" }));
   steps.length = 0;
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}G{/Shift}{/ControlOrMeta}");
   expect(branchOpens).toEqual(["open"]);
 
   await userEvent.click(screen.getByRole("textbox", { name: "Composer" }));
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}G{/Shift}{/ControlOrMeta}");
   expect(steps).toEqual([]);
   expect(branchOpens).toEqual(["open", "open"]);
 });

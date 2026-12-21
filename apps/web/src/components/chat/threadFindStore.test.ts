@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   attachThreadFindTimeline,
   closeThreadFind,
+  closeThreadFindIn,
   findForMessageMatch,
   openThreadFind,
   openThreadFindOnQuery,
@@ -14,6 +15,7 @@ import {
   threadFindStoreOf,
   useThreadFindStore,
 } from "./threadFindStore";
+import { hostRightPanel } from "../../rightPanelStore";
 import { type ThreadPopout, useThreadPopoutStore } from "../../threadPopoutStore";
 
 const threadRef = scopeThreadRef(EnvironmentId.make("env-1"), ThreadId.make("thread-1"));
@@ -100,6 +102,18 @@ describe("thread find store", () => {
       query: "popout",
     });
 
+    const side = scopeThreadRef(threadRef.environmentId, ThreadId.make("side"));
+    const unhost = hostRightPanel(side, otherRef);
+    openThreadFind("env-1:side");
+    setThreadFindQuery("env-1:side", "embedded");
+    unhost();
+    const store = threadFindStoreOf(popoutWindow);
+    expect(store.getState()).toMatchObject({ threadKey: "env-1:side", query: "embedded" });
+    expect(useThreadFindStore.getState()).toMatchObject({ threadKey, query: "main" });
+    closeThreadFindIn("env-1:side", store);
+    expect(store.getState().threadKey).toBeNull();
+
+    openThreadFindOnQuery(popoutKey, { query: "popout" });
     // The route is the main window's, so leaving its thread closes its find only.
     retainThreadFindForRoute({ modalPage: false, threadRef: null });
     expect(useThreadFindStore.getState().threadKey).toBeNull();

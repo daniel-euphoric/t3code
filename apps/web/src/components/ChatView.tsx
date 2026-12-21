@@ -171,13 +171,8 @@ import {
 } from "react";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
-import { useLocation, useNavigate } from "@tanstack/react-router";
-import {
-  assistantCitationFromLocation,
-  selectAssistantCitationHref,
-  selectAssistantCitationKey,
-  useSideChatCitationReveal,
-} from "../lib/assistantCitationNavigation";
+import { useNavigate } from "@tanstack/react-router";
+import { useRouteCitation } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
@@ -789,32 +784,16 @@ export default function ChatView(props: ChatViewProps) {
   const clientSettingsHydrated = useClientSettingsHydrated();
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
-  // Selects a quote link's location only: any other navigation would render the outgoing
-  // thread once more before the route's params change.
-  const routeCitationHref = useLocation({ select: selectAssistantCitationHref });
-  const routeCitationKey = useLocation({ select: selectAssistantCitationKey });
-  // A pop-out's quote is its own: the URL belongs to the main window.
-  const popoutCitation = useThreadPopoutStore((state) =>
-    poppedOut ? state.citations[routeThreadKey] : undefined,
-  );
-  const routeCitation =
-    routeCitationHref === null ? null : assistantCitationFromLocation(routeCitationHref);
-  const locationCitation = poppedOut ? (popoutCitation?.citation ?? null) : routeCitation;
-  const citationActivation = poppedOut
-    ? (popoutCitation?.activation ?? "")
-    : (routeCitationKey ?? routeCitationHref ?? "");
-  const citationRequest = (
-    locationCitation &&
-    locationCitation.environmentId === environmentId &&
-    locationCitation.threadId === threadId
-      ? { citation: locationCitation, key: citationActivation }
-      : null
-  ) as AssistantCitationRequest | null;
-  useSideChatCitationReveal(
-    embedded || poppedOut ? null : routeThreadRef,
-    locationCitation,
-    citationActivation,
-  );
+  // The parent and its embedded tabs share one window's citation, independent of the main URL.
+  const routeCitation = useRouteCitation();
+  const hostKey = parentPanel ? scopedThreadKey(parentPanel.hostRef) : routeThreadKey;
+  const popoutCitation = useThreadPopoutStore((state) => state.citations[hostKey]);
+  const locationCitation = view === window ? routeCitation : popoutCitation;
+  const citation = locationCitation?.citation;
+  const citationRequest: AssistantCitationRequest | null =
+    citation && citation.environmentId === environmentId && citation.threadId === threadId
+      ? { citation, key: locationCitation.activation }
+      : null;
   const citationHistory = useCitedHistory(citationRequest);
   const { resolvedTheme } = useTheme();
   const composerRuntimeMode = useComposerDraftStore(
@@ -2497,7 +2476,6 @@ export default function ChatView(props: ChatViewProps) {
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
     enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
-    poppedOut,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
     runningTurnId: activeRunningTurnId,

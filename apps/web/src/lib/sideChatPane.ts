@@ -37,10 +37,9 @@ export interface SideChatParentPanel {
 }
 
 /**
- * Where opening `threadRef` should route. A side chat opens as a tab of its parent and returns the
- * parent; any other thread returns `threadRef`. So does the side chat of a parent in a thread
- * pop-out, which shows no such tab, and for a click in a pop-out (`fromPopout`) a side chat in
- * its own window, which the pop-out's router raises. The main window keeps the parent.
+ * Side chats normally open on their parent route. If the parent is in another window,
+ * its route is a placeholder, so keep standalone navigation on the child. From a pop-out
+ * the router can also raise a child's own window directly.
  */
 export function resolveThreadOpenRoute(
   threadRef: ScopedThreadRef,

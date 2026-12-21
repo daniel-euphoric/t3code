@@ -69,7 +69,7 @@ export function threadFindStoreOf(view: Window): typeof useThreadFindStore {
 /** The find of the window that shows the thread. */
 function findStoreFor(threadKey: string): typeof useThreadFindStore {
   const threadRef = parseScopedThreadKey(threadKey);
-  const view = threadRef ? threadPopoutWindow(threadRef) : undefined;
+  const view = threadRef ? threadPopoutWindow(rightPanelHostRef(threadRef)) : undefined;
   return view ? threadFindStoreOf(view) : useThreadFindStore;
 }
 
@@ -183,8 +183,7 @@ export function closeThreadFind(): void {
 }
 
 /** Closes find if it is open in `threadKey`, leaving another thread's find alone. */
-export function closeThreadFindIn(threadKey: string): void {
-  const store = findStoreFor(threadKey);
+export function closeThreadFindIn(threadKey: string, store = findStoreFor(threadKey)): void {
   if (store.getState().threadKey === threadKey) store.setState(CLOSED_THREAD_FIND);
 }
 

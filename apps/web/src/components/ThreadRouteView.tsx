@@ -20,6 +20,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
+import { useSideChatCitationReveal } from "../lib/assistantCitationNavigation";
 import { useThreadPopout } from "../threadPopoutStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
@@ -192,6 +193,13 @@ export function ThreadRouteView({
       }
     }
   }, [background, bootstrapComplete, navigate, navigating, renderState, target]);
+
+  // A popped-out parent only has a placeholder on this route, so its ChatView cannot see URL quotes.
+  useSideChatCitationReveal(
+    !hiddenByTagFilter && !offShellBlocked && (renderState === "ready" || poppedOut)
+      ? serverThreadRef
+      : null,
+  );
 
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
